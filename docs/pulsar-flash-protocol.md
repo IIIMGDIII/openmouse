@@ -19,7 +19,7 @@ wire is 64-byte HID reports, report id in byte 0, so WebHID's
 | 0 | 4 | magic `3E 25 55 55` (">%UU") | magic `5B 24 55 55` ("[$UU") |
 | 4 | u32 | 0x2D0 (header meta size) | 0x2D0 |
 | 8 | u32 | payload size (file − 8192) | first-image (CH32V305) size, 0x71D0 = 29136 |
-| 12 | u32 | 0 | second-image (NRF52810) **offset**, 0x91D0 = 37328; its size = EOF − offset |
+| 12 | u32 | 0 | second-image **offset**, 0x91D0 = 37328 |
 | 23 | 64 | fileId `ComUsbUpgradeFile` | same |
 | 87 | 64 | icName `NRF52833` | icName `CH32V305` |
 | 151/215 | 64 | boot in/out endpoints | boot in/out endpoints |
@@ -32,6 +32,13 @@ normal `vid_3554&pid_f507&mi_01&col05` (wired), boot
 `vid_3554&pid_f400&col01`. Dongle: normal `vid_3554&pid_f509&mi_01&col05`,
 CH32 boot `vid_3554&pid_f401&col01`, NRF52810 boot `vid_3554&pid_f509&mi_01&col07`
 (same device, different HID collection — no re-enumeration for the slave).
+
+In merged files the slave at `[12]` is **itself a complete
+ComUsbUpgradeFile** (third magic variant `53 21 55 55` = "S!UU", own 8 KB
+header carrying icName `NRF52810` and the col07 boot endpoint, payload in
+its last u32@8 bytes = 18,112). The parser in
+`src/device/pulsar-upgrade-file.ts` reads it recursively; fixtures under
+`src/device/fixtures/` hold both real vendor bins.
 
 The checksum the tool puts in the handshake is NOT plain zlib CRC32
 (payload crc32 `c70c889c`, handshake `31 C4 AC 73`). The device verifies
