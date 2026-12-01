@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 1,
+  "updatedAt": "2026-12-01T00:00:00.000Z",
+  "source": "pulsar.gg download pages (firmware tables), maintained in this fork",
+  "devices": [
+    {
+      "id": "pulsar-mouse-mech@2.18",
+      "brand": "Pulsar",
+      "nameMatch": ["x2 v2", "4k wireless receiver"],
+      "firmwareName": "Mouse",
+      "latestVersion": "2.18",
+      "downloadUrl": "https://www.pulsar.gg/cdn/shop/files/pulsar_mech_mouse_update_V0218.zip",
+      "releaseNotes": "Mechanical X2-family update (X2 v2 / X2H / X2A / Xlite v3), 28 Mar 2025. Flash over a USB cable with the vendor tool; update the dongle first, then the mouse.",
+      "history": [
+        { "version": "2.18", "date": "2025-03-28" }
+      ]
+    },
+    {
+      "id": "pulsar-4k-dongle@2.21",
+      "brand": "Pulsar",
+      "nameMatch": ["x2 v2", "4k wireless receiver"],
+      "firmwareName": "Dongle",
+      "latestVersion": "2.21",
+      "downloadUrl": "https://www.pulsar.gg/cdn/shop/files/pulsar_4K_dongle_update_v2.21.zip",
+      "releaseNotes": "Pulsar 4K dongle update, 20 Mar 2025: dongle connection optimisation. Flash over a USB cable with the vendor tool before updating the mouse.",
+      "history": [
+        { "version": "2.21", "date": "2025-03-20" }
+      ]
+    }
+  ]
+}

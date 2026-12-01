@@ -3,10 +3,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   dismissDfuVersion,
   dismissKeyFor,
+  describeFirmwareEntities,
   getDfuInfo,
   isDfuDismissed,
   loadFirmwareManifest,
   type DfuInfo,
+  type FirmwareEntityInfo,
   type FirmwareManifest,
 } from "../../../device/firmware-updates";
 import type { ControlSnapshot } from "../../../device/types";
@@ -84,6 +86,26 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
   const mouseDfu: DfuInfo | null = manifest ? getDfuInfo(ref, manifest) : null;
   const mouseVisible = mouseDfu !== null && !isDfuDismissed(deviceKey, mouseDfu.latestVersion) ? mouseDfu : null;
 
+  // Per-element comparison, so the mouse and the dongle each get their own
+  // row, version and update state. Elements are classified by the label the
+  // driver attached ("Mouse v2.18", "Dongle v2.21").
+  const entities = manifest ? describeFirmwareEntities(ref, manifest) : [];
+  const mouseEntity = entities.find((e) => /^mouse\b/i.test(e.element)) ?? null;
+  const dongleEntities = entities.filter((e) => /^dongle\b/i.test(e.element));
+  const entryFor = (info: FirmwareEntityInfo) =>
+    info.entryId && manifest ? manifest.devices.find((d) => d.id === info.entryId) ?? null : null;
+
+  /** "Current v2.18 · Up to date" / "Current v2.16 · v2.16 → v2.18". */
+  function versionNote(info: FirmwareEntityInfo): string {
+    if (!info.version) return info.element;
+    const current = tp(locale, "fw.current", { version: info.version });
+    if (info.available === true && info.latestVersion) {
+      return `${current} · ${tp(locale, "fw.versions", { current: info.version, latest: info.latestVersion })}`;
+    }
+    if (info.available === false) return `${current} · ${t(locale, "fw.upToDate")}`;
+    return current;
+  }
+
   const receiver = snapshot.receiverFirmware;
   // Both MCU readouts are bootloader identifiers (proven static across a
   // real 14.3.19 -> 14.4.20 flash), so they identify hardware only. They
@@ -94,7 +116,6 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
   const receiverMcus = receiver?.mcus ?? [];
 
   const available = [mouseVisible].filter((info) => info?.dfuAvailable);
-  const download = available.find((info) => info?.downloadUrl) ?? null;
 
   let pill: string;
   if (checking && !manifest) {
@@ -186,8 +207,32 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
               <div><span>{status.name}</span></div>
               {rowBadge(mouseVisible)}
             </div>
+            {mouseEntity ? <small className="setting-note">{displayText(locale, versionNote(mouseEntity))}</small> : null}
             {deviceDetails(mouseVisible, mouseDfu?.currentVersion ?? null)}
           </div>
+          {dongleEntities.map((info) => {
+            const entry = entryFor(info);
+            const label = hid?.productName ?? t(locale, "fw.dongleLabel");
+            return (
+              <div className="fw-device" key={info.element}>
+                <div className="setting-heading compact">
+                  <div><span>{label}</span></div>
+                  {info.available === true ? <output className="fw-badge-available">{t(locale, "fw.available")}</output> : null}
+                </div>
+                <small className="setting-note">{displayText(locale, versionNote(info))}</small>
+                {info.available === true && entry?.downloadUrl ? (
+                  <button
+                    type="button"
+                    className="om-btn is-sm is-primary"
+                    onClick={() => window.open(entry.downloadUrl, "_blank", "noopener,noreferrer")}
+                    title={t(locale, "fw.comingSoon")}
+                  >
+                    {t(locale, "fw.download")}
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
           {receiverMcus.length > 0 ? (
             <div className="fw-device">
               <div className="setting-heading compact">
@@ -206,19 +251,9 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
           ) : null}
         </>
       )}
-      {(download?.downloadUrl || available.length > 0) ? (
+      {available.length > 0 ? (
         <div className="setting-action">
           <span>
-            {download?.downloadUrl ? (
-              <button
-                type="button"
-                className="om-btn is-primary"
-                onClick={() => window.open(download.downloadUrl, "_blank", "noopener,noreferrer")}
-                title={t(locale, "fw.comingSoon")}
-              >
-                {t(locale, "fw.download")}
-              </button>
-            ) : null}{' '}
             {available.length > 0 ? (
               <button type="button" className="om-btn is-ghost" onClick={dismissAll}>
                 {t(locale, "fw.later")}

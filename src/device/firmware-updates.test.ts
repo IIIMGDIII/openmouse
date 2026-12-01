@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
@@ -7,8 +8,10 @@ import {
   describeFirmwareEntities,
   extractVersionToken,
   getDfuInfo,
+  mergeManifests,
   matchManifestEntry,
   type FirmwareDeviceRef,
+  type FirmwareEntityInfo,
   type FirmwareManifest,
 } from "./firmware-updates.ts";
 
@@ -213,4 +216,59 @@ test("starlight X entity entries compare per element without a download", () => 
   assert.equal(behind?.downloadUrl, undefined);
   const current = getDfuInfo({ ...ref, firmware: ["Mouse 8.0.3", "Dongle RF 8.0.3", "Dongle USB 8.0.3"] }, m);
   assert.equal(current?.dfuAvailable, false);
+});
+
+test("mergeManifests appends new ids and keeps existing ones", () => {
+  const extra: FirmwareManifest = {
+    manifestVersion: 1,
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    source: "test extras",
+    devices: [
+      { id: "logitech-g502-x", brand: "Other", latestVersion: "99.9.9" },
+      { id: "new-device", brand: "Pulsar", nameMatch: ["x2 v2"], firmwareName: "Mouse", latestVersion: "1.0.0" },
+      { id: "versionless", brand: "Pulsar", latestVersion: "" },
+    ],
+  };
+  const merged = mergeManifests(manifest, extra);
+  assert.equal(merged.devices.length, 3);
+  // Existing id wins — the extras file may not overwrite upstream data.
+  assert.equal(merged.devices.find((d) => d.id === "logitech-g502-x")?.brand, "Logitech");
+  assert.equal(merged.devices.some((d) => d.id === "new-device"), true);
+  assert.equal(merged.devices.some((d) => d.id === "versionless"), false);
+  assert.equal(manifest.devices.length, 2);
+});
+
+test("shipped pulsar extras resolve both firmware entities for a renamed X2 V2 Mini", () => {
+  const pulsarManifest = JSON.parse(
+    readFileSync(new URL("../../public/firmware-manifest-pulsar.json", import.meta.url), "utf-8"),
+  ) as FirmwareManifest;
+  // Identity exactly as the app reports it after the pulsar-identity rename.
+  const ref: FirmwareDeviceRef = {
+    brand: "Pulsar",
+    name: "Pulsar X2 V2 Mini",
+    modelId: null,
+    firmware: ["Mouse v2.18", "Dongle v2.21"],
+    interfaceId: "3554_f4a9",
+  };
+  const infos = describeFirmwareEntities(ref, pulsarManifest);
+  assert.equal(infos.length, 2);
+  const [mouse, dongle] = infos as [FirmwareEntityInfo, FirmwareEntityInfo];
+  assert.equal(mouse.available, false);
+  assert.equal(mouse.latestVersion, "2.18");
+  assert.equal(dongle.available, false);
+  assert.equal(dongle.latestVersion, "2.21");
+  // The aggregate report is no longer Unknown: the pill goes green.
+  assert.equal(getDfuInfo(ref, pulsarManifest)?.dfuAvailable, false);
+  // An older mouse flips only the mouse entity.
+  const behind = describeFirmwareEntities(
+    { ...ref, firmware: ["Mouse v2.16", "Dongle v2.21"] },
+    pulsarManifest,
+  );
+  assert.equal(behind[0]?.available, true);
+  assert.equal(behind[1]?.available, false);
+  assert.equal(getDfuInfo({ ...ref, firmware: ["Mouse v2.16", "Dongle v2.21"] }, pulsarManifest)?.downloadUrl,
+    "https://www.pulsar.gg/cdn/shop/files/pulsar_mech_mouse_update_V0218.zip");
+  // Receivers that never resolved a model name still match via the receiver id.
+  const unresolved = getDfuInfo({ ...ref, name: "Pulsar 4K Wireless Receiver" }, pulsarManifest);
+  assert.equal(unresolved?.currentVersion, "2.18");
 });

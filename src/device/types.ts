@@ -69,6 +69,11 @@ export interface SidebarDevice {
   index: number;
   name: string;
   detail: string;
+  /** When the row is a wireless mouse behind a receiver, the receiver's own
+   *  USB product name (e.g. "Pulsar 4K Wireless Receiver"), so the device
+   *  list and cards can show both the mouse model and the dongle. Null for
+   *  wired devices and for mice whose receiver was not separately identified. */
+  receiverName?: string | null;
   selected: boolean;
   vendorId: number;
   productId: number;

@@ -107,6 +107,7 @@ import {
 } from "./profile-key";
 import { hasCapturedFactoryProfiles } from "./logitech-factory";
 import { ensureDriverModules, driverModules, type DriverModules } from "./driver-classes";
+import { identifyPulsarMouse } from "./pulsar-identity";
 import type { MagneticButtonStatus, MouseLighting, MouseStatus } from "@openmouse/protocol/drivers/mouse-types";
 import type { KsnakeMacroProfile } from "@openmouse/protocol/ksnake";
 import type { WallhackCurvePoint, WallhackMacroStep } from "@openmouse/protocol/wallhack";
@@ -3356,6 +3357,9 @@ function applyStatus(deviceStatus: MouseStatus, statusKey?: string): void {
 }
 
 function applyStatusInner(deviceStatus: MouseStatus, statusKey?: string): void {
+  // A wireless Pulsar connection reports the receiver's USB name; when the
+  // driver read a known mouse identity over the air, show the mouse instead.
+  deviceStatus = identifyPulsarMouse(deviceStatus);
   if (isNativeAttackSharkX11(deviceStatus)) {
     // The firmware has no read-back command for polling rate, so show the
     // last value this app told Bridge to apply instead of the driver's 0.
@@ -3496,13 +3500,21 @@ async function sidebarEntries(devices: HIDDevice[]): Promise<SidebarDevice[]> {
         : isA(client, CM()?.FinalmouseHidClient)
           ? client.displayName()
           : (device.productName ?? `${await deviceBrand(client)} mouse`));
+    // A row renamed to the mouse's true model still names the link it talks
+    // through: the receiver keeps a place in the card and detail line.
+    const viaReceiver = /receiver|dongle/i.test(device.productName ?? "") && device.productName !== name
+      ? (device.productName ?? null)
+      : null;
     const detail = status
-      ? `${status.brand} · ${connectionText(interfacePreferences.locale, status.connectionType, "ctl.connected")}`
+      ? viaReceiver
+        ? `${status.brand} · ${st("ctl.connectedVia", { receiver: viaReceiver })}`
+        : `${status.brand} · ${connectionText(interfacePreferences.locale, status.connectionType, "ctl.connected")}`
       : `${await deviceBrand(client)} · Available`;
     entries.push({
       index,
       name,
       detail,
+      receiverName: viaReceiver,
       selected,
       vendorId: device.vendorId,
       productId: device.productId,
