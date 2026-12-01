@@ -4,10 +4,8 @@ import {
   dismissDfuVersion,
   dismissKeyFor,
   describeFirmwareEntities,
-  getDfuInfo,
   isDfuDismissed,
   loadFirmwareManifest,
-  type DfuInfo,
   type FirmwareEntityInfo,
   type FirmwareManifest,
 } from "../../../device/firmware-updates";
@@ -83,17 +81,27 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
 
   // Re-read dismissals after a Later click (same render pass otherwise).
   void dismissTick;
-  const mouseDfu: DfuInfo | null = manifest ? getDfuInfo(ref, manifest) : null;
-  const mouseVisible = mouseDfu !== null && !isDfuDismissed(deviceKey, mouseDfu.latestVersion) ? mouseDfu : null;
 
   // Per-element comparison, so the mouse and the dongle each get their own
-  // row, version and update state. Elements are classified by the label the
+  // row with an INDEPENDENT update badge, download and changelog — flashing
+  // the mouse and the dongle are separate vendor operations, so neither row
+  // borrows the other's state. Elements are classified by the label the
   // driver attached ("Mouse v2.18", "Dongle v2.21").
   const entities = manifest ? describeFirmwareEntities(ref, manifest) : [];
-  const mouseEntity = entities.find((e) => /^mouse\b/i.test(e.element)) ?? null;
-  const dongleEntities = entities.filter((e) => /^dongle\b/i.test(e.element));
   const entryFor = (info: FirmwareEntityInfo) =>
     info.entryId && manifest ? manifest.devices.find((d) => d.id === info.entryId) ?? null : null;
+  const labelFor = (info: FirmwareEntityInfo) =>
+    /^mouse\b/i.test(info.element)
+      ? status.name
+      : /^dongle\b/i.test(info.element)
+        ? (hid?.productName ?? t(locale, "fw.dongleLabel"))
+        : displayText(locale, info.element);
+  // "Update available" for a row unless the user dismissed this exact version;
+  // dismissal is per-device, so the check combines the device key with the
+  // element the badge belongs to.
+  const isDismissed = (info: FirmwareEntityInfo) =>
+    info.latestVersion !== null && isDfuDismissed(`${deviceKey}::${info.element}`, info.latestVersion);
+  const behind = entities.filter((e) => e.available === true && !isDismissed(e));
 
   /** "Current v2.18 · Up to date" / "Current v2.16 · v2.16 → v2.18". */
   function versionNote(info: FirmwareEntityInfo): string {
@@ -115,40 +123,35 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
   // is informational until an app-firmware source exists.
   const receiverMcus = receiver?.mcus ?? [];
 
-  const available = [mouseVisible].filter((info) => info?.dfuAvailable);
-
+  const available = behind;
   let pill: string;
   if (checking && !manifest) {
     pill = t(locale, "fw.checking");
   } else if (available.length > 0) {
     pill = t(locale, "fw.available");
-  } else if (mouseVisible) {
+  } else if (entities.some((e) => e.available === false)) {
     pill = t(locale, "fw.upToDate");
   } else {
     pill = t(locale, "fw.unknown");
   }
   const pillBadge = available.length > 0 ? "fw-badge-available" : undefined;
 
-  function dismissAll(): void {
-    if (mouseVisible) dismissDfuVersion(deviceKey, mouseVisible.latestVersion);
+  function dismiss(info: FirmwareEntityInfo): void {
+    if (info.latestVersion) dismissDfuVersion(`${deviceKey}::${info.element}`, info.latestVersion);
     setDismissTick((n) => n + 1);
   }
 
-  function rowBadge(info: DfuInfo | null): ReactNode {
-    if (info?.dfuAvailable !== true) return null;
-    return <output className="fw-badge-available">{t(locale, "fw.available")}</output>;
-  }
-
-  function deviceDetails(info: DfuInfo | null, current: string | null): ReactNode {
-    if (info === null) return null;
-    const notes = info.releaseNotes && info.dfuAvailable ? info.releaseNotes : null;
-    const past = info.history ?? [];
-    if (!info.dfuAvailable && notes === null && past.length === 0) return null;
+  /** Changelog + version history for one row, from that row's own entry. */
+  function entityDetails(info: FirmwareEntityInfo): ReactNode {
+    const entry = entryFor(info);
+    const notes = entry?.releaseNotes ?? null;
+    const past = entry?.history ?? [];
+    if (!info.available && notes === null && past.length === 0) return null;
     return (
-      <details className="fw-details" open={info.dfuAvailable || undefined}>
+      <details className="fw-details" open={info.available === true || undefined}>
         <summary className="fw-transition">
-          {displayText(locale, info.dfuAvailable
-            ? tp(locale, "fw.versions", { current: current ?? "?", latest: info.latestVersion })
+          {displayText(locale, info.available === true
+            ? tp(locale, "fw.versions", { current: info.version ?? "?", latest: info.latestVersion ?? "?" })
             : t(locale, "fw.history"))}
         </summary>
         {notes ? (<><span className="setting-eyebrow">{t(locale, "fw.changelog")}</span><p>{displayText(locale, notes)}</p></>) : null}
@@ -202,34 +205,34 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
         </small>
       ) : (
         <>
-          <div className="fw-device">
-            <div className="setting-heading compact">
-              <div><span>{status.name}</span></div>
-              {rowBadge(mouseVisible)}
-            </div>
-            {mouseEntity ? <small className="setting-note">{displayText(locale, versionNote(mouseEntity))}</small> : null}
-            {deviceDetails(mouseVisible, mouseDfu?.currentVersion ?? null)}
-          </div>
-          {dongleEntities.map((info) => {
+          {entities.map((info) => {
             const entry = entryFor(info);
-            const label = hid?.productName ?? t(locale, "fw.dongleLabel");
+            const behindRow = info.available === true && !isDismissed(info);
             return (
               <div className="fw-device" key={info.element}>
                 <div className="setting-heading compact">
-                  <div><span>{label}</span></div>
-                  {info.available === true ? <output className="fw-badge-available">{t(locale, "fw.available")}</output> : null}
+                  <div><span>{labelFor(info)}</span></div>
+                  {behindRow ? <output className="fw-badge-available">{t(locale, "fw.available")}</output> : null}
                 </div>
                 <small className="setting-note">{displayText(locale, versionNote(info))}</small>
-                {info.available === true && entry?.downloadUrl ? (
-                  <button
-                    type="button"
-                    className="om-btn is-sm is-primary"
-                    onClick={() => window.open(entry.downloadUrl, "_blank", "noopener,noreferrer")}
-                    title={t(locale, "fw.comingSoon")}
-                  >
-                    {t(locale, "fw.download")}
-                  </button>
-                ) : null}
+                <span className="fw-entity-actions">
+                  {entry?.downloadUrl ? (
+                    <button
+                      type="button"
+                      className={`om-btn is-sm${behindRow ? " is-primary" : ""}`}
+                      onClick={() => window.open(entry.downloadUrl, "_blank", "noopener,noreferrer")}
+                      title={t(locale, "fw.comingSoon")}
+                    >
+                      {t(locale, "fw.download")}
+                    </button>
+                  ) : null}
+                  {behindRow ? (
+                    <button type="button" className="om-btn is-sm is-ghost" onClick={() => dismiss(info)}>
+                      {t(locale, "fw.later")}
+                    </button>
+                  ) : null}
+                </span>
+                {entityDetails(info)}
               </div>
             );
           })}
@@ -251,17 +254,8 @@ export function FirmwareCard({ snapshot }: { snapshot: ControlSnapshot }): React
           ) : null}
         </>
       )}
-      {available.length > 0 ? (
-        <div className="setting-action">
-          <span>
-            {available.length > 0 ? (
-              <button type="button" className="om-btn is-ghost" onClick={dismissAll}>
-                {t(locale, "fw.later")}
-              </button>
-            ) : null}
-          </span>
-        </div>
-      ) : null}
+      {/* Per-row actions replaced the shared footer: each firmware is
+          checked and downloaded on its own. */}
       </details>
     </article>
   );

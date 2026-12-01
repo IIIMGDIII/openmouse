@@ -99,6 +99,7 @@
 .fw-device { border-top: 1px solid var(--line-1); padding: 12px 18px; }
 .fw-device .setting-heading { gap: 10px; min-height: 24px; }
 .fw-device .setting-heading > div > :is(span, p) { color: var(--text-2); font-size: var(--fs-body); font-weight: 550; }
+.fw-entity-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .fw-details { margin-top: 8px; color: var(--text-2); font-size: var(--fs-meta); }
 .fw-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; list-style: none; cursor: pointer; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .fw-details > summary:hover { color: var(--text-1); }
