@@ -226,12 +226,13 @@ export type DeviceColorway = {
 };
 
 const COLORWAYS: Readonly<Record<string, readonly DeviceColorway[]>> = {
-  // The shared Pulsar render is the red X2 V2. The black X2 V2 Mini (whose
-  // 4K receiver reports as "Pulsar 4K Wireless Receiver") resolves to the
-  // same base above, so its buyers get the colour choice here.
+  // The shared Pulsar render is the red/pink X2 V2. The black X2 V2 Mini
+  // (whose 4K receiver reports as "Pulsar 4K Wireless Receiver") resolves
+  // to the same base above. Black leads, so it is the default finish for
+  // this family and red stays selectable via the swatches.
   "pulsar-x2-v2.png": [
-    { id: "red", filename: "pulsar-x2-v2.png", swatch: "#b3271f" },
     { id: "black", filename: "pulsar-x2-v2-mini-black.png", swatch: "#17181c" },
+    { id: "red", filename: "pulsar-x2-v2.png", swatch: "#b3271f" },
   ],
 };
 
@@ -264,9 +265,11 @@ export function setStoredDeviceColorId(displayName: string, id: string | null): 
 function applyStoredColor(filename: string, displayName: string): string {
   const colorways = COLORWAYS[filename];
   if (!colorways) return filename;
+  // First entry is the family default. A stored choice that still matches a
+  // colourway wins; no choice (or an unrecognised/stale id) uses the default.
   const stored = storedDeviceColorId(displayName);
-  if (stored === null) return filename;
-  return colorways.find((colorway) => colorway.id === stored)?.filename ?? filename;
+  const hit = stored === null ? null : colorways.find((colorway) => colorway.id === stored);
+  return (hit ?? colorways[0]!).filename;
 }
 
 /**

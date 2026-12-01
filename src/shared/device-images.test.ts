@@ -64,9 +64,11 @@ test("fixture previews resolve product art without a HID device", () => {
 });
 
 test("Pulsar 4K receiver artwork follows the reported mouse name", () => {
-  assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
-  assert.equal(deviceImage(null, "Pulsar X2 V2"), CDN + "pulsar-x2-v2.png");
-  assert.equal(deviceImage(null, "Pulsar X2 V2 Pro"), CDN + "pulsar-x2-v2.png");
+  // Black leads the family colourways, so it is the default without a stored
+  // choice; the picker can still switch any of these names to the red render.
+  assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
+  assert.equal(deviceImage(null, "Pulsar X2 V2"), "/devices/pulsar-x2-v2-mini-black.png");
+  assert.equal(deviceImage(null, "Pulsar X2 V2 Pro"), "/devices/pulsar-x2-v2-mini-black.png");
 });
 
 test("VXE R1 family resolves by name across every generation", () => {
@@ -147,7 +149,7 @@ test("OP1we and OP1 8K resolve to distinct renders by name", () => {
 
 test("Pulsar receiver falls back to the generic Pulsar render (no dongle art)", () => {
   const device = { vendorId: 0x3710, productId: 0x5405 } as HIDDevice;
-  assert.equal(deviceImage(device, "Pulsar PRO Dongle"), CDN + "pulsar-x2-v2.png");
+  assert.equal(deviceImage(device, "Pulsar PRO Dongle"), "/devices/pulsar-x2-v2-mini-black.png");
 });
 
 test("G203/G102 family shares the G203 render by name", () => {
@@ -295,7 +297,7 @@ test("Attack Shark X3 / X3 Pro resolve by name", () => {
   assert.equal(deviceImage(null, "Attack Shark X3"), CDN + "attackshark-x3.png");
   assert.equal(deviceImage(null, "Attack Shark X3 Pro"), CDN + "attackshark-x3.png");
   assert.equal(deviceImage(null, "Attack Shark X11"), CDN + "unknown-device.png");
-  assert.equal(deviceImage(null, "Pulsar X3 Medium"), CDN + "pulsar-x2-v2.png");
+  assert.equal(deviceImage(null, "Pulsar X3 Medium"), "/devices/pulsar-x2-v2-mini-black.png");
 });
 
 test("the MCHOSE A7 V3 family gets its own render, not the V2's", () => {
@@ -427,30 +429,27 @@ test("device with no variants exposes no colourways", () => {
   assert.deepEqual(deviceColorways("Razer Viper V3 Pro"), []);
 });
 
-test("Pulsar X2 V2 exposes red and black, defaulting to the red base render", () => {
-  assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
+test("Pulsar X2 V2 exposes black and red, defaulting to black (first colourway)", () => {
+  assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
   const ways = deviceColorways("Pulsar 4K Wireless Receiver");
-  assert.deepEqual(ways.map((w) => w.id), ["red", "black"]);
-  assert.equal(ways[1]!.filename, "pulsar-x2-v2-mini-black.png");
+  assert.deepEqual(ways.map((w) => w.id), ["black", "red"]);
+  assert.equal(ways[0]!.filename, "pulsar-x2-v2-mini-black.png");
+  assert.equal(ways[1]!.filename, "pulsar-x2-v2.png");
 });
 
-test("a stored colourway swaps the art for that device name only", () => {
+test("a stored colourway applies for its device name and unknown ids use the default", () => {
   withLocalStorage(() => {
-    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", "black");
-    assert.equal(storedDeviceColorId("Pulsar 4K Wireless Receiver"), "black");
+    // Default is black for every name in the family.
     assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
-    // A different device name keeps the default render.
-    assert.equal(deviceImage(null, "Pulsar X2 V2"), CDN + "pulsar-x2-v2.png");
-    // Clearing the choice restores the default.
-    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", null);
-    assert.equal(storedDeviceColorId("Pulsar 4K Wireless Receiver"), null);
+    // Switching one name to red affects only that name.
+    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", "red");
     assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
-  });
-});
-
-test("an unrecognised stored colour id falls back to the base render", () => {
-  withLocalStorage(() => {
+    assert.equal(deviceImage(null, "Pulsar X2 V2"), "/devices/pulsar-x2-v2-mini-black.png");
+    // A stale/unrecognised id falls back to the default (black).
     setStoredDeviceColorId("Pulsar 4K Wireless Receiver", "chromium");
-    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
+    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
+    // Clearing restores the default too.
+    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", null);
+    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
   });
 });
