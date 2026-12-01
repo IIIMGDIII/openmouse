@@ -213,6 +213,63 @@ function computeDeviceImageFilename(displayName: string): string {
 const DEVICE_IMAGE_BASE_URL = "https://img.openmouse.app/";
 
 /**
+ * Colourways for product lines sold in more than one finish, keyed by the
+ * base filename the name rules resolve to. The device panel offers these as
+ * swatches; the choice is stored per device name in localStorage and only
+ * changes the art, never anything written to the mouse.
+ */
+export type DeviceColorway = {
+  readonly id: string;
+  readonly filename: string;
+  /** Approximate shell colour for the picker swatch. */
+  readonly swatch: string;
+};
+
+const COLORWAYS: Readonly<Record<string, readonly DeviceColorway[]>> = {
+  // The shared Pulsar render is the red X2 V2. The black X2 V2 Mini (whose
+  // 4K receiver reports as "Pulsar 4K Wireless Receiver") resolves to the
+  // same base above, so its buyers get the colour choice here.
+  "pulsar-x2-v2.png": [
+    { id: "red", filename: "pulsar-x2-v2.png", swatch: "#b3271f" },
+    { id: "black", filename: "pulsar-x2-v2-mini-black.png", swatch: "#17181c" },
+  ],
+};
+
+const COLOR_STORAGE_PREFIX = "openmouse.device-art-color.";
+
+/** Colourways offered for a device, or [] when its art has no variants. */
+export function deviceColorways(displayName = ""): readonly DeviceColorway[] {
+  return COLORWAYS[resolveDeviceImageFilename(null, displayName)] ?? [];
+}
+
+/** The colour saved for a device in this browser, or null for the default. */
+export function storedDeviceColorId(displayName = ""): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(COLOR_STORAGE_PREFIX + displayName);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredDeviceColorId(displayName: string, id: string | null): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (id === null) localStorage.removeItem(COLOR_STORAGE_PREFIX + displayName);
+    else localStorage.setItem(COLOR_STORAGE_PREFIX + displayName, id);
+  } catch {
+    // storage full or blocked: the art simply stays on the default
+  }
+}
+
+function applyStoredColor(filename: string, displayName: string): string {
+  const colorways = COLORWAYS[filename];
+  if (!colorways) return filename;
+  const stored = storedDeviceColorId(displayName);
+  if (stored === null) return filename;
+  return colorways.find((colorway) => colorway.id === stored)?.filename ?? filename;
+}
+
+/**
  * TEMPORARY local override — see `public/devices/README.md` →
  * `attackshark-r2.png`. The real Attack Shark R2 render is checked into the
  * repo (`public/devices/attackshark-r2.png`, served at `/devices/...`) so the
@@ -222,6 +279,7 @@ const DEVICE_IMAGE_BASE_URL = "https://img.openmouse.app/";
  */
 const LOCAL_OVERRIDES: Readonly<Record<string, string>> = {
   "attackshark-r2.png": "/devices/attackshark-r2.png",
+  "pulsar-x2-v2-mini-black.png": "/devices/pulsar-x2-v2-mini-black.png",
   "delux-m800-mini.png": "/devices/delux-m800-mini.png",
   "ipi-float-88.png": "/devices/ipi-float-88.png",
   "asus-rog-harpe-ace-aim-lab.png": "/devices/asus-rog-harpe-ace-aim-lab.png",
@@ -255,7 +313,7 @@ export function deviceImage(
   displayName = "",
   kind: DeviceImageKind = "mouse",
 ): string {
-  return imageUrl(withPlaceholder(resolveDeviceImageFilename(device, displayName), displayName, kind));
+  return imageUrl(withPlaceholder(applyStoredColor(resolveDeviceImageFilename(device, displayName), displayName), displayName, kind));
 }
 
 /** The placeholder an image falls back to when its own art fails to load. */
@@ -274,6 +332,11 @@ export function deviceImageFilename(displayName = ""): string {
 // and the Microsoft IntelliMouse renders among them), which silently fails
 // on the device panel but breaks a showcase that's shown unconditionally.
 const SHOWCASE_DEVICE_FILENAMES: readonly string[] = [
+  // Black Pulsar X2 V2 Mini leads the rotation: it is the default frame the
+  // "Add device" block shows (and the only frame under reduced-motion), so the
+  // first thing a visitor sees is this project's own mouse rather than a
+  // Logitech. Served locally via LOCAL_OVERRIDES (see imageUrl).
+  "pulsar-x2-v2-mini-black.png",
   "logitech-g502-x-plus.png",
   "razer-viper-v3-pro.png",
   "endgame-gear-xm2-8k.png",
@@ -289,7 +352,9 @@ const SHOWCASE_DEVICE_FILENAMES: readonly string[] = [
 ];
 
 export function showcaseDeviceImageUrls(): readonly string[] {
-  return SHOWCASE_DEVICE_FILENAMES.map((filename) => DEVICE_IMAGE_BASE_URL + filename);
+  // Resolve through imageUrl so local-override art (LOCAL_OVERRIDES) works;
+  // for the rest it is identical to prefixing DEVICE_IMAGE_BASE_URL.
+  return SHOWCASE_DEVICE_FILENAMES.map((filename) => imageUrl(filename));
 }
 
 export const UNKNOWN_DEVICE_FILENAME = "unknown-device.png";

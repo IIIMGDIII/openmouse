@@ -1,10 +1,10 @@
 import { connectionText, displayText, t, tp, type I18nKey } from "../../i18n/index";
 import { ChevronRight, ImageUp } from "lucide-react";
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import * as control from "../../device/controller";
 import { cachedBatterySamples, type BatterySample } from "./battery-history";
 import type { ControlSnapshot, WorkspaceTab } from "../../device/types";
-import { deviceImage, isUnknownDevice, placeholderImage } from "../../shared/device-images";
+import { deviceColorways, deviceImage, isUnknownDevice, placeholderImage, storedDeviceColorId } from "../../shared/device-images";
 import { ConnectionIcon } from "./DeviceStats";
 
 const ARTWORK_DISCUSSION_URL =
@@ -33,6 +33,21 @@ export function DeviceHero({
   // A keyboard with no render of its own gets the keyboard placeholder, never the mouse one.
   const image = snapshot.deviceArtwork
     ?? (keyboard ? deviceImage({ vendorId: keyboard.vendorId, productId: keyboard.productId } as HIDDevice, keyboard.name, "keyboard") : null);
+  // Colour choice for multi-finish product lines: stored per device name,
+  // applied instantly here and to later snapshots via the controller.
+  const colorways = useMemo(() => deviceColorways(name), [name]);
+  const [colorId, setColorId] = useState<string | null>(() => storedDeviceColorId(name));
+  const [localArt, setLocalArt] = useState<string | null>(null);
+  useEffect(() => {
+    setColorId(storedDeviceColorId(name));
+    setLocalArt(null);
+  }, [name]);
+  const pickColor = (id: string): void => {
+    control.setDeviceArtColor(name, id);
+    setColorId(id);
+    setLocalArt(deviceImage(null, name));
+  };
+  const artwork = localArt ?? image;
   const needsArtwork = Boolean(status && active && (imageFailed || isUnknownDevice(
     { vendorId: active.vendorId, productId: active.productId } as HIDDevice,
     status.name,
@@ -74,10 +89,10 @@ export function DeviceHero({
             </span>
           ) : null}
         </p>
-        {image ? (
+        {artwork ? (
           <div className="om-device-art">
             <img
-              src={image}
+              src={artwork}
               alt={name}
               draggable={false}
               onError={(event) => {
@@ -86,6 +101,24 @@ export function DeviceHero({
                 setImageFailed(true);
               }}
             />
+          </div>
+        ) : null}
+        {colorways.length > 1 && artwork ? (
+          <div className="om-device-colors" role="group" aria-label={t(locale, "art.color.label")}>
+            {colorways.map((colorway) => {
+              const selected = (colorId ?? colorways[0]!.id) === colorway.id;
+              return (
+                <button
+                  key={colorway.id}
+                  type="button"
+                  className={`om-art-swatch${selected ? " is-on" : ""}`}
+                  style={{ "--om-swatch": colorway.swatch } as CSSProperties}
+                  aria-pressed={selected}
+                  title={tp(locale, "art.color.pick", { colour: t(locale, `art.color.${colorway.id}` as I18nKey) })}
+                  onClick={() => pickColor(colorway.id)}
+                />
+              );
+            })}
           </div>
         ) : null}
         {needsArtwork ? (

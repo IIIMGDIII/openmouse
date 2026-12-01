@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deviceImage, isUnknownDevice, placeholderImage } from "./device-images.ts";
+import { deviceColorways, deviceImage, isUnknownDevice, placeholderImage, setStoredDeviceColorId, storedDeviceColorId } from "./device-images.ts";
 
 const CDN = "https://img.openmouse.app/";
 
@@ -400,4 +400,57 @@ test("Rival 650 diagram does not replace the generic product artwork", () => {
     assert.equal(deviceImage(device, "SteelSeries Rival 650 Wireless"), placeholderImage());
     assert.equal(isUnknownDevice(device, "SteelSeries Rival 650 Wireless"), true);
   }
+});
+
+// localStorage is a browser API; the Node test env has none, so colourway
+// reads/writes are exercised against a stub installed for the duration.
+function withLocalStorage(run: () => void): void {
+  const map = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+    setItem: (k: string, v: string) => { map.set(k, String(v)); },
+    removeItem: (k: string) => { map.delete(k); },
+  };
+  const g = globalThis as { localStorage?: unknown };
+  const had = "localStorage" in g;
+  const previous = g.localStorage;
+  g.localStorage = store;
+  try {
+    run();
+  } finally {
+    if (had) g.localStorage = previous;
+    else delete g.localStorage;
+  }
+}
+
+test("device with no variants exposes no colourways", () => {
+  assert.deepEqual(deviceColorways("Razer Viper V3 Pro"), []);
+});
+
+test("Pulsar X2 V2 exposes red and black, defaulting to the red base render", () => {
+  assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
+  const ways = deviceColorways("Pulsar 4K Wireless Receiver");
+  assert.deepEqual(ways.map((w) => w.id), ["red", "black"]);
+  assert.equal(ways[1]!.filename, "pulsar-x2-v2-mini-black.png");
+});
+
+test("a stored colourway swaps the art for that device name only", () => {
+  withLocalStorage(() => {
+    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", "black");
+    assert.equal(storedDeviceColorId("Pulsar 4K Wireless Receiver"), "black");
+    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), "/devices/pulsar-x2-v2-mini-black.png");
+    // A different device name keeps the default render.
+    assert.equal(deviceImage(null, "Pulsar X2 V2"), CDN + "pulsar-x2-v2.png");
+    // Clearing the choice restores the default.
+    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", null);
+    assert.equal(storedDeviceColorId("Pulsar 4K Wireless Receiver"), null);
+    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
+  });
+});
+
+test("an unrecognised stored colour id falls back to the base render", () => {
+  withLocalStorage(() => {
+    setStoredDeviceColorId("Pulsar 4K Wireless Receiver", "chromium");
+    assert.equal(deviceImage(null, "Pulsar 4K Wireless Receiver"), CDN + "pulsar-x2-v2.png");
+  });
 });

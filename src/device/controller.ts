@@ -64,7 +64,7 @@ import {
   pickSnapshot,
   type GameProfileSnapshot,
 } from "./game-profile-snapshot";
-import { deviceImage } from "../shared/device-images";
+import { deviceImage, setStoredDeviceColorId } from "../shared/device-images";
 import { batteryNeedsCharging } from "../shared/battery-icon";
 import {
   isVxeR1SePlusReceiver,
@@ -570,6 +570,13 @@ function deviceArtwork(status: MouseStatus | null): string | null {
     artworkValue = deviceImage(activeDevice, status.name);
   }
   return artworkValue;
+}
+
+/** Switches the device panel's product art between colourways (stored per
+ * device name in this browser; nothing is written to the mouse). */
+export function setDeviceArtColor(name: string, id: string | null): void {
+  setStoredDeviceColorId(name, id);
+  artworkKey = null; // force the next snapshot to re-resolve the artwork
 }
 
 /** Keyboard view for the snapshot; null unless a keyboard is active and identified. */
