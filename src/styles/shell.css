@@ -215,7 +215,7 @@ a.news-banner-link:hover { text-decoration-color: var(--text-2); }
 .toast-error .toast-icon { color: var(--bad); }
 .toast-warning .toast-icon { color: var(--warn); }
 .toast-info .toast-icon { color: var(--info); }
-.toast-copy { display: grid; gap: 3px; min-width: 0; }
+.toast-copy { display: grid; gap: 3px; min-width: 0; justify-items: center; text-align: center; }
 .toast-copy strong { font-weight: 600; }
 .toast-copy span { color: var(--text-2); font-size: var(--fs-meta); overflow-wrap: anywhere; }
 .toast-action { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--accent); font-size: var(--fs-meta); font-weight: 600; }

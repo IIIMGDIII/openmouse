@@ -577,6 +577,7 @@ function deviceArtwork(status: MouseStatus | null): string | null {
 export function setDeviceArtColor(name: string, id: string | null): void {
   setStoredDeviceColorId(name, id);
   artworkKey = null; // force the next snapshot to re-resolve the artwork
+  refreshInterface(); // sidebar device art recomputes from the stored choice
 }
 
 /** Keyboard view for the snapshot; null unless a keyboard is active and identified. */

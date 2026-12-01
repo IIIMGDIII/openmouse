@@ -14,7 +14,7 @@ import {
 import { memo, useCallback, type ReactNode } from "react";
 import type { ControlSnapshot, SidebarDevice } from "../device/types";
 import type { MouseStatus } from "@openmouse/protocol/drivers/mouse-types";
-import { deviceImage, placeholderImage } from "../shared/device-images";
+import { deviceImage, placeholderImage, storedDeviceColorId } from "../shared/device-images";
 import { BridgeStatusButton } from "../features/bridge/BridgeStatus";
 import { BatteryIcon } from "../shared/ui";
 import { useUiLocale } from "../shared/ui-locale";
@@ -140,6 +140,10 @@ function SidebarDeviceRowOutlet({
   const status = live ? snapshot.deviceStatus : null;
   return (
     <SidebarDeviceRow
+      // Keyed by the saved artwork colour: switching a colourway emits
+      // without changing any prop the memo()ed row can see, so the key
+      // change is what remounts the row and repaints its thumbnail.
+      key={`${device.index}:${storedDeviceColorId(device.name) ?? "default"}`}
       device={device}
       live={live}
       batteryPercent={status?.batteryPercent ?? null}
